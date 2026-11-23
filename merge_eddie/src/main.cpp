@@ -12,9 +12,10 @@
 // reads grid output and creates slimmed file for semi-analytic parameterisation generation
 int main( int argc, char * argv[] )
 {
-  if ( argc != 2 )
+  if ( argc < 2 || argc > 3 )
   {
-    std::cerr << "Please provide list of files to merge (as txt file)" << std::endl;
+    std::cerr << "Usage: " << argv[0]
+              << " <input-file-list.txt> [output.root]" << std::endl;
     return 1;
   }
 
@@ -52,7 +53,8 @@ int main( int argc, char * argv[] )
   std::cout << "----> number of files: " << n_files << std::endl;
 
   // create output structures
-  const TString root_file_name = "output.root";
+  const TString root_file_name = argc == 3 ? argv[2] : "output.root";
+  std::cout << "----> output file: " << root_file_name << std::endl;
   TFile *hfile = new TFile(root_file_name,"RECREATE");
   TTree *myTree = new TTree("myTree","A ROOT tree");
   int VUV_hits[numberDevices];

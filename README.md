@@ -98,6 +98,19 @@ First thing to do before editing: DELETE EXISTING .txt files: 'List_of_files.txt
 	- ```make```
 	- ```bin/FastOpticalMerge List_of_files.txt```
 
+For a scratch-based Eddie campaign prepared by
+`generate_eddie/radial_campaign.py`, submit the compilation and supplemental
+merge as a batch job from the campaign's merge directory:
+
+```bash
+cd "$CAMPAIGN/merge"
+qsub ~/DUNE-light-sim-stand-geo/merge_eddie/run_campaign_merge_eddie.sh \
+  "$CAMPAIGN"
+```
+
+This writes `radial_supplement.root` alongside the preserved baseline file and
+refuses to overwrite an existing completed supplement.
+
 #------------------#
 # Fit GH Functions #
 #------------------#
@@ -130,5 +143,4 @@ Two separate versions for the Fit part of the code: 1 for Argon-only and another
 		- Line 551: the real important one, setting the range in x, since this value will change based on the geometry used. 
 	- Line 558-595: This part of the code is for fitting the simulated data, utilizing ROOT Fitter. In the ```./fit_xe``` version, this part will be different as the fitter doesn't seem to work as well on the xenon, so there are signs of manually fitting some of the offset angled bins. 
 	
-
 
