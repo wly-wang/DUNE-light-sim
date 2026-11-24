@@ -13,6 +13,28 @@ Notes:
 - Validation no longer needs hard-coded GH parameter arrays copied by hand; it consumes the fit results produced earlier in the same run.
 - Build/test on Eddie is still recommended before relying on outputs.
 
+The executable accepts an optional output directory so a new fit does not need
+to overwrite an earlier result:
+
+```bash
+./run.sh /path/to/input.root /path/to/plots
+```
+
+## Dense radial fit on Eddie
+
+After merging the supplemental radial sample with the baseline slim tree, run
+the complete fit and validation as a batch job. Submit from the directory where
+the scheduler output files should be written:
+
+```bash
+qsub ~/DUNE-light-sim-stand-geo/fit_validate_eddie/run_dense_radial_fit_eddie.sh \
+  /home/$USER/DUNE-light-results/radial-dense-25cm-v2/combined_dense_radial.root \
+  /home/$USER/DUNE-light-results/radial-dense-25cm-v2/fit
+```
+
+The result directory contains `fit_validate_dense_radial.log`, the generated
+plots under `plots_hybrid_dense_radial/`, and `FIT_SUCCESS` after a clean run.
+
 ## Dense hybrid stitching scan
 
 After producing `GH_parameters_hybrid_2set.txt`, generate fast-simulation points at

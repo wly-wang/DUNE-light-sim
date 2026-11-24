@@ -1720,8 +1720,9 @@ void MakePostCorrectionRatioVsZPlots(
 // Main
 // ============================================================
 int main(int argc, char* argv[]) {
-  if (argc < 2) {
-    std::cerr << "Please specify input file" << std::endl;
+  if (argc < 2 || argc > 3) {
+    std::cerr << "Usage: " << argv[0]
+              << " <input.root> [output-directory]" << std::endl;
     return 1;
   }
 
@@ -1731,7 +1732,7 @@ int main(int argc, char* argv[]) {
   std::string positions = "./protodune_optical_mapping.txt";
   std::string input_file = argv[1];
   std::string file_name = "output";
-  std::string save_dir = "./plots_hybrid";
+  std::string save_dir = argc == 3 ? argv[2] : "./plots_hybrid";
   gSystem->Exec(("mkdir -p " + save_dir).c_str());
 
   //truth visibility maps
