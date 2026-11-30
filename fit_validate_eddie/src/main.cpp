@@ -75,11 +75,11 @@ static const double x_foils = 0.0;
 static const double centerY = 0.0;         // vertical border center
 
 static const double z_radial_low_min = 0.0;
-static const double z_radial_low_max = 300.0;
-static const double z_radial_high_min = 5500.0;
+static const double z_radial_low_max = 600.0;
+static const double z_radial_high_min = 5200.0;
 static const double z_radial_high_max = 5800.0;
-static const double z_radial_low_center = 300.0;
-static const double z_radial_high_center = 5500.0;
+static const double z_radial_low_center = 600.0;
+static const double z_radial_high_center = 5200.0;
 
 static const double CORNER_Z_DEPTH = 150.0;
 static const double Y_EDGE_MIN = 525.0;
@@ -94,9 +94,13 @@ static const int kMaxDevices = 6000;
 
 // ============================================================
 // Hybrid border-distance parameterization
-//   0 <= Z <= 300 cm     : shared radial parameterization
-//   300 < Z < 5500 cm    : vertical parameterization
-//   5500 <= Z <= 5800 cm : shared radial parameterization
+//   0 <= Z <= 600 cm     : shared radial parameterization
+//   600 < Z < 5200 cm    : vertical parameterization
+//   5200 <= Z <= 5800 cm : shared radial parameterization
+//
+// The radial correction centers coincide with the two stitch boundaries.
+// In LArSoft's symmetric Z-offset convention this corresponds to an offset of
+// about 2300 cm; the geometry-derived center introduces the known ~4 cm shift.
 // ============================================================
 enum BorderCorrectionRegion {
   kVerticalRegion,
@@ -118,23 +122,17 @@ BorderCorrectionRegion GetBorderCorrectionRegion(double z) {
 const char* BorderCorrectionRegionLabel(BorderCorrectionRegion region) {
   if (region == kRadialRegion) return "radial_z_edges";
   if (region == kGlobalVerticalRegion) return "vertical_all_z";
-  return "vertical_z300_5500";
+  return "vertical_z600_5200";
 }
 
 double BorderCorrectionDistance(double y, double z) {
   BorderCorrectionRegion region = GetBorderCorrectionRegion(z);
 
   if (region == kRadialRegion) {
-    double radial_center[2];
-
-    if (z <= z_radial_low_max) {
-      radial_center[0] = y_foils;
-      radial_center[1] = z_radial_low_center;
-    } else {
-      radial_center[0] = y_foils;
-      radial_center[1] = z_radial_high_center;
-    }
-
+    const double radial_center[2] = {
+      y_foils,
+      z <= z_radial_low_max ? z_radial_low_center : z_radial_high_center
+    };
     return GetDistanceCenter(radial_center, z, y);
   }
 
@@ -1279,20 +1277,20 @@ void RunValidation(const std::string& inputfilename, const std::string& position
 
   MakeBiasPlot(
     profile_hybrid_low_z,
-    "validation_bias_hybrid_lowZ_0_300.pdf",
-    "Hybrid validation: low-Z radial region, Z = 0-300 cm"
+    "validation_bias_hybrid_lowZ_0_600.pdf",
+    "Hybrid validation: low-Z radial region, Z = 0-600 cm"
   );
 
   MakeBiasPlot(
     profile_hybrid_middle_z,
-    "validation_bias_hybrid_middleZ_300_5500.pdf",
-    "Hybrid validation: vertical middle region, Z = 300-5500 cm"
+    "validation_bias_hybrid_middleZ_600_5200.pdf",
+    "Hybrid validation: vertical middle region, Z = 600-5200 cm"
   );
 
   MakeBiasPlot(
     profile_hybrid_high_z,
-    "validation_bias_hybrid_highZ_5500_5800.pdf",
-    "Hybrid validation: high-Z radial region, Z = 5500-5800 cm"
+    "validation_bias_hybrid_highZ_5200_5800.pdf",
+    "Hybrid validation: high-Z radial region, Z = 5200-5800 cm"
   );
 
   MakeBiasPlot(

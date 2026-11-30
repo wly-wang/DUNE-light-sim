@@ -11,13 +11,26 @@ from pathlib import Path
 import ROOT
 
 
-LOW_Z_JOIN_CM = 300.0
-HIGH_Z_JOIN_CM = 5500.0
+DETECTOR_Z_MIN_CM = 0.0
+DETECTOR_Z_MAX_CM = 5800.0
+STITCH_WINDOW_CM = 600.0
+LOW_Z_JOIN_CM = 600.0
+HIGH_Z_JOIN_CM = 5200.0
 X_REGION_EDGES_CM = (0.0, 350.0 / 3.0, 700.0 / 3.0, 350.0)
 Y_REGION_EDGES_CM = (0.0, 200.0, 400.0, 600.0)
 STITCH_WINDOWS = (
-    ("lowZ", 0.0, 600.0, LOW_Z_JOIN_CM),
-    ("highZ", 5200.0, 5800.0, HIGH_Z_JOIN_CM),
+    (
+        "lowZ",
+        max(DETECTOR_Z_MIN_CM, LOW_Z_JOIN_CM - STITCH_WINDOW_CM),
+        min(DETECTOR_Z_MAX_CM, LOW_Z_JOIN_CM + STITCH_WINDOW_CM),
+        LOW_Z_JOIN_CM,
+    ),
+    (
+        "highZ",
+        max(DETECTOR_Z_MIN_CM, HIGH_Z_JOIN_CM - STITCH_WINDOW_CM),
+        min(DETECTOR_Z_MAX_CM, HIGH_Z_JOIN_CM + STITCH_WINDOW_CM),
+        HIGH_Z_JOIN_CM,
+    ),
 )
 
 

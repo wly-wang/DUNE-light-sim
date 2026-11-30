@@ -17,8 +17,10 @@ ANGLE_BIN_WIDTH_DEG = 10.0
 ABSORPTION_LENGTH_CM = 2000.0
 ARAPUCA_WIDTH_CM = 10.0
 ARAPUCA_HEIGHT_CM = 47.75
-LOW_Z_JOIN_CM = 300.0
-HIGH_Z_JOIN_CM = 5500.0
+DETECTOR_Z_MIN_CM = 0.0
+DETECTOR_Z_MAX_CM = 5800.0
+LOW_Z_JOIN_CM = 600.0
+HIGH_Z_JOIN_CM = 5200.0
 X_REGION_EDGES_CM = np.asarray((0.0, 350.0 / 3.0, 700.0 / 3.0, 350.0))
 Y_REGION_EDGES_CM = np.asarray((0.0, 200.0, 400.0, 600.0))
 
@@ -732,7 +734,7 @@ def main():
         default=base_dir / "plots_hybrid" / "stitch_scan",
     )
     parser.add_argument("--generated-photons", type=float, default=1.0e7)
-    parser.add_argument("--window-cm", type=float, default=300.0)
+    parser.add_argument("--window-cm", type=float, default=600.0)
     parser.add_argument("--step-cm", type=float, default=2.0)
     parser.add_argument("--source-x", default="20,100,200,300,350")
     parser.add_argument("--source-y", default="31.135,171.243,311.352,451.461,591.569")
@@ -755,7 +757,7 @@ def main():
 
     parameter_text = args.parameters.read_text()
     radial_parameters = load_parameter_set(parameter_text, "radial_z_edges")
-    vertical_parameters = load_parameter_set(parameter_text, "vertical_z300_5500")
+    vertical_parameters = load_parameter_set(parameter_text, "vertical_z600_5200")
     detector_x, detector_y, detector_z = load_detector_map(args.detector_map)
 
     if args.full_source_grid:
@@ -777,9 +779,11 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     results_by_transition = {}
     for transition_z in (LOW_Z_JOIN_CM, HIGH_Z_JOIN_CM):
+        z_start = max(DETECTOR_Z_MIN_CM, transition_z - args.window_cm)
+        z_stop = min(DETECTOR_Z_MAX_CM, transition_z + args.window_cm)
         z_values = np.arange(
-            transition_z - args.window_cm,
-            transition_z + args.window_cm + 0.5 * args.step_cm,
+            z_start,
+            z_stop + 0.5 * args.step_cm,
             args.step_cm,
         )
         results_by_transition[transition_z] = run_scan(

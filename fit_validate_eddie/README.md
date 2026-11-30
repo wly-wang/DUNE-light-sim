@@ -38,7 +38,7 @@ plots under `plots_hybrid_dense_radial/`, and `FIT_SUCCESS` after a clean run.
 ## Dense hybrid stitching scan
 
 After producing `GH_parameters_hybrid_2set.txt`, generate fast-simulation points at
-2 cm spacing from 300 cm below to 300 cm above both Z transitions with:
+2 cm spacing from 600 cm below to 600 cm above both Z transitions with:
 
 ```bash
 python3 scripts/hybrid_stitch_scan.py
@@ -76,7 +76,12 @@ python3 scripts/hybrid_validation_bias_vs_z.py
 ```
 
 The script uses the already-selected hybrid `total_pred` column: radial at
-`Z <= 300 cm` and `Z >= 5500 cm`, and vertical in the middle. It writes low-Z
+`Z <= 600 cm` and `Z >= 5200 cm`, and vertical in the middle. It writes low-Z
 and high-Z plots for the full X/Y sample and each of the nine 3x3 X/|Y| regions
 under `plots_hybrid/stitch_validation_bias_vs_z/`, together with a CSV of all
 plotted numerical values.
+
+The radial correction centers coincide with the stitch boundaries at Z = 600
+and 5200 cm. In LArSoft's symmetric Z-offset convention this requires an offset
+of about 2300 cm; the geometry-derived center produces the known roughly 4 cm
+shift relative to these plotting coordinates.
