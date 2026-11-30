@@ -11,11 +11,21 @@ if [[ $# -ne 2 ]]; then
   exit 2
 fi
 
-input_file=$(readlink -f "$1")
-result_dir=$(readlink -m "$2")
 user_home="/home/${USER}"
 repository="${user_home}/DUNE-light-sim-stand-geo"
 fit_dir="${repository}/fit_validate_eddie"
+# Keep /home/$USER paths intact; resolving Eddie's home symlink produces an
+# /exports/eddie3_homes_local path that is not bound into this container.
+input_file="$1"
+result_dir="$2"
+
+if [[ "$input_file" != /* ]]; then
+  input_file="${PWD}/${input_file}"
+fi
+if [[ "$result_dir" != /* ]]; then
+  result_dir="${PWD}/${result_dir}"
+fi
+
 plots_dir="${result_dir}/plots_hybrid_dense_radial"
 fit_log="${result_dir}/fit_validate_dense_radial.log"
 success_marker="${result_dir}/FIT_SUCCESS"
