@@ -19,10 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-LOW_Z_MIN_CM = 0.0
-LOW_Z_JOIN_CM = 300.0
-HIGH_Z_JOIN_CM = 5500.0
-HIGH_Z_MAX_CM = 5800.0
+Z_REGIONS_CM = {
+    "endcap": ((0.0, 300.0), (5500.0, 5800.0)),
+    "stitch-extension": ((300.0, 600.0), (5200.0, 5500.0)),
+}
 
 # X=0 and X=10 are omitted because fit_validate_eddie rejects X <= 10 cm.
 X_VALUES_CM = (
@@ -50,20 +50,24 @@ def utc_now():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-def radial_z_values(spacing):
-    width = LOW_Z_JOIN_CM - LOW_Z_MIN_CM
-    n_intervals = round(width / spacing)
-    if spacing <= 0.0 or not math.isclose(
-        n_intervals * spacing, width, rel_tol=0.0, abs_tol=1.0e-9
-    ):
-        raise ValueError(
-            f"Z spacing must divide the 300 cm radial depth exactly; got {spacing}"
+def radial_z_values(spacing, z_region):
+    ranges = Z_REGIONS_CM[z_region]
+    z_values = []
+    for z_min, z_max in ranges:
+        width = z_max - z_min
+        n_intervals = round(width / spacing)
+        if spacing <= 0.0 or not math.isclose(
+            n_intervals * spacing, width, rel_tol=0.0, abs_tol=1.0e-9
+        ):
+            raise ValueError(
+                f"Z spacing must divide each {width:g} cm range exactly; "
+                f"got {spacing}"
+            )
+        z_values.extend(
+            z_min + (index + 0.5) * spacing
+            for index in range(n_intervals)
         )
-
-    offsets = [(index + 0.5) * spacing for index in range(n_intervals)]
-    low_z = sorted(LOW_Z_JOIN_CM - offset for offset in offsets)
-    high_z = sorted(HIGH_Z_JOIN_CM + offset for offset in offsets)
-    return low_z + high_z
+    return sorted(z_values)
 
 
 def read_existing_z(path):
@@ -202,7 +206,8 @@ def prepare(args):
     if not setup_script.is_file():
         raise RuntimeError(f"DUNE setup script not found: {setup_script}")
 
-    candidate_z_values = radial_z_values(args.z_spacing)
+    z_ranges = Z_REGIONS_CM[args.z_region]
+    candidate_z_values = radial_z_values(args.z_spacing, args.z_region)
     existing_z = read_existing_z(existing_grid)
     skipped_existing_z = []
     z_values = []
@@ -278,6 +283,8 @@ def prepare(args):
         "campaign_directory": str(campaign),
         "source_fcl": str(source_fcl),
         "campaign_fcl": str(campaign_fcl),
+        "z_region": args.z_region,
+        "z_ranges_cm": [list(bounds) for bounds in z_ranges],
         "z_spacing_cm": args.z_spacing,
         "candidate_z_values_cm": sorted(candidate_z_values),
         "z_values_cm": sorted(z_values),
@@ -301,8 +308,14 @@ def prepare(args):
 
     print("Campaign prepared; no jobs were submitted.")
     print(f"Campaign: {campaign}")
-    low_z_count = sum(z < LOW_Z_JOIN_CM for z in z_values)
-    high_z_count = sum(z > HIGH_Z_JOIN_CM for z in z_values)
+    low_z_count = sum(z_ranges[0][0] < z < z_ranges[0][1] for z in z_values)
+    high_z_count = sum(z_ranges[1][0] < z < z_ranges[1][1] for z in z_values)
+    print(f"Z region: {args.z_region}")
+    print(
+        "Z ranges: "
+        f"{z_ranges[0][0]:g}-{z_ranges[0][1]:g} cm and "
+        f"{z_ranges[1][0]:g}-{z_ranges[1][1]:g} cm"
+    )
     print(
         f"New Z planes: {len(z_values)} "
         f"({low_z_count} low-Z, {high_z_count} high-Z)"
@@ -437,6 +450,15 @@ def build_parser():
 
     prepare_parser = subparsers.add_parser("prepare", help="Create jobs without submitting")
     prepare_parser.add_argument("--campaign-dir", type=Path, required=True)
+    prepare_parser.add_argument(
+        "--z-region",
+        choices=tuple(Z_REGIONS_CM),
+        default="endcap",
+        help=(
+            "Source-Z intervals: endcap uses 0-300 and 5500-5800 cm; "
+            "stitch-extension uses 300-600 and 5200-5500 cm"
+        ),
+    )
     prepare_parser.add_argument("--z-spacing", type=float, default=DEFAULT_SPACING_CM)
     prepare_parser.add_argument("--job-limit", type=int, default=DEFAULT_JOB_LIMIT)
     prepare_parser.add_argument("--seed", type=int, default=20261118)

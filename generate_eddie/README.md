@@ -51,3 +51,21 @@ python3 radial_campaign.py submit \
 ```
 
 Add `--confirm` only after checking the reported retry count.
+
+### Extending the dense radial sample to the 600 cm stitches
+
+The original campaign covers the end-cap intervals `0-300 cm` and
+`5500-5800 cm`. To generate the same 25 cm Z density, X positions, Y
+positions, and photon statistics in the newly radial intervals `300-600 cm`
+and `5200-5500 cm`, prepare a separate campaign with:
+
+```bash
+python3 radial_campaign.py prepare \
+  --campaign-dir /exports/eddie/scratch/$USER/dune-light/radial-extension-25cm-v1 \
+  --z-region stitch-extension
+```
+
+This proposes 12 midpoint Z planes per side (24 total), from `312.5` through
+`587.5 cm` and from `5212.5` through `5487.5 cm`. With the default 15 X and
+37 Y values, the campaign contains 13,320 full-optical source origins. The
+normal pilot, status, retry, and merge procedure is otherwise unchanged.
