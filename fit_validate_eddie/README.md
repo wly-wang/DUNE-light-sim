@@ -105,3 +105,14 @@ This mode does not refit. It uses only source-detector pairs with positive G4
 truth and groups their truth-weighted residuals by the actual source Z planes.
 It writes low-Z and high-Z Bias/RMS plots for all X/Y and the nine 3x3 X/|Y|
 regions, plus `validation_detector_bias_rms_vs_z.csv`.
+
+To turn an existing regional stitching scan into 3x3 summary tables at the
+two stitch boundaries, run:
+
+```bash
+python3 scripts/xy_stitch_mismatch_table.py \
+  plots_hybrid/stitch_scan_full_grid/xy_regions/xy_region_stitch_scans.csv
+```
+
+This writes Markdown and CSV summaries beside the regional scan CSV. The
+reported quantity is `100 * (N_radial / N_vertical - 1)` at the same source Z.
