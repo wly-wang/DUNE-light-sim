@@ -406,7 +406,10 @@ def draw_scan(results_by_transition, output_dir, generated_photons):
         photon_boundary.SetLineWidth(3)
         photon_boundary.Draw()
 
-        photon_legend = ROOT.TLegend(0.16, 0.70, 0.48, 0.88)
+        if transition_z == LOW_Z_JOIN_CM:
+            photon_legend = ROOT.TLegend(0.58, 0.16, 0.90, 0.34)
+        else:
+            photon_legend = ROOT.TLegend(0.16, 0.16, 0.48, 0.34)
         photon_legend.SetBorderSize(0)
         photon_legend.SetFillStyle(0)
         photon_legend.AddEntry(radial, "radial end-cap", "lp")
@@ -465,7 +468,7 @@ def draw_scan(results_by_transition, output_dir, generated_photons):
         both_boundary.Draw()
 
         if transition_z == LOW_Z_JOIN_CM:
-            both_legend = ROOT.TLegend(0.16, 0.70, 0.50, 0.88)
+            both_legend = ROOT.TLegend(0.56, 0.16, 0.90, 0.34)
         else:
             both_legend = ROOT.TLegend(0.16, 0.16, 0.50, 0.34)
         both_legend.SetBorderSize(0)
@@ -588,7 +591,7 @@ def draw_xy_region_scans(results_by_transition, output_dir, source_x, source_y):
                     boundary.Draw()
 
                     if transition_z == LOW_Z_JOIN_CM:
-                        legend = ROOT.TLegend(0.16, 0.70, 0.48, 0.88)
+                        legend = ROOT.TLegend(0.58, 0.16, 0.90, 0.34)
                     else:
                         legend = ROOT.TLegend(0.16, 0.16, 0.48, 0.34)
                     legend.SetBorderSize(0)
