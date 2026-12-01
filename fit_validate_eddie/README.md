@@ -85,3 +85,23 @@ The radial correction centers coincide with the stitch boundaries at Z = 600
 and 5200 cm. In LArSoft's symmetric Z-offset convention this requires an offset
 of about 2300 cm; the geometry-derived center produces the known roughly 4 cm
 shift relative to these plotting coordinates.
+
+## Detector-pair validation versus source Z
+
+The source-level CSV sums all selected optical detectors before calculating a
+residual. To retain detector-to-detector variation, build the executable and
+run its validation-only mode with an extracted 14-line hybrid parameter file:
+
+```bash
+make clean && make
+
+bin/FastOpticalFitValidate --detector-z-validation \
+  /home/$USER/DUNE-light-results/radial-dense-25cm-v2/combined_dense_radial.root \
+  /home/$USER/DUNE-light-results/radial-dense-25cm-v2/fit-600cm/GH_parameters_hybrid_2set_600cm.txt \
+  /home/$USER/DUNE-light-results/radial-dense-25cm-v2/fit-600cm/detector_bias_vs_z
+```
+
+This mode does not refit. It uses only source-detector pairs with positive G4
+truth and groups their truth-weighted residuals by the actual source Z planes.
+It writes low-Z and high-Z Bias/RMS plots for all X/Y and the nine 3x3 X/|Y|
+regions, plus `validation_detector_bias_rms_vs_z.csv`.

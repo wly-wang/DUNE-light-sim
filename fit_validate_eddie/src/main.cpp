@@ -13,6 +13,7 @@
 #include "TSystem.h"
 #include "TProfile.h"
 #include "TVector3.h"
+#include "TGraphAsymmErrors.h"
 #include "TGraphErrors.h"
 #include "Math/SpecFuncMathMore.h"
 #include "TLatex.h"
@@ -22,11 +23,14 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <vector>
 #include <map>
 #include <limits>
+#include <regex>
+#include <sstream>
 
 #include "functions.h"
 
@@ -43,6 +47,13 @@ void MakePostCorrectionRatioVsZPlots(
     const std::vector<double>& v_source_Z,
     const std::string& save_dir,
     const std::string& mode_label
+);
+
+bool LoadHybridParameters(const std::string& parameter_file);
+bool RunDetectorPairBiasVsZ(
+    const std::string& input_file,
+    const std::string& positions,
+    const std::string& output_dir
 );
 
 // ============================================================
@@ -370,6 +381,380 @@ int VUVHitsPredicted(const int &Nphotons_created,
 
   double hits_rec = GH_correction * hits_geo / cosine;
   return std::round(hits_rec);
+}
+
+bool ReadParameterArray(
+    const std::string& text,
+    const std::string& name,
+    std::vector<double>& values
+) {
+  const std::regex pattern(
+    "double\\s+" + name + "\\s*\\[9\\]\\s*=\\s*\\{([^}]*)\\}\\s*;"
+  );
+  std::smatch match;
+  if (!std::regex_search(text, match, pattern)) return false;
+
+  values.clear();
+  std::stringstream stream(match[1].str());
+  std::string token;
+  while (std::getline(stream, token, ',')) {
+    values.push_back(std::stod(token));
+  }
+  return values.size() == N;
+}
+
+bool LoadHybridParameterSet(
+    const std::string& text,
+    const std::string& suffix,
+    BorderCorrectionRegion region
+) {
+  BorderCorrectionParameters parameters;
+  parameters.valid =
+    ReadParameterArray(text, "p1_" + suffix, parameters.p1) &&
+    ReadParameterArray(text, "p2_" + suffix, parameters.p2) &&
+    ReadParameterArray(text, "p3_" + suffix, parameters.p3) &&
+    ReadParameterArray(text, "p4_" + suffix, parameters.p4) &&
+    ReadParameterArray(text, "slopes1_" + suffix, parameters.slopes1) &&
+    ReadParameterArray(text, "slopes2_" + suffix, parameters.slopes2) &&
+    ReadParameterArray(text, "slopes3_" + suffix, parameters.slopes3);
+
+  if (!parameters.valid) {
+    std::cerr << "ERROR: incomplete parameter set for " << suffix << std::endl;
+    return false;
+  }
+  g_border_correction[static_cast<int>(region)] = parameters;
+  return true;
+}
+
+bool LoadHybridParameters(const std::string& parameter_file) {
+  std::ifstream input(parameter_file.c_str());
+  if (!input) {
+    std::cerr << "ERROR: cannot open parameter file " << parameter_file << std::endl;
+    return false;
+  }
+  const std::string text(
+    (std::istreambuf_iterator<char>(input)),
+    std::istreambuf_iterator<char>()
+  );
+
+  const bool radial_ok = LoadHybridParameterSet(
+    text, "radial_z_edges", kRadialRegion
+  );
+  const bool vertical_ok = LoadHybridParameterSet(
+    text, "vertical_z600_5200", kVerticalRegion
+  );
+  return radial_ok && vertical_ok;
+}
+
+struct WeightedResidualSummary {
+  long long n_pairs = 0;
+  double sum_weight = 0.0;
+  double sum_weighted_residual = 0.0;
+  double sum_weighted_residual2 = 0.0;
+
+  void Fill(double residual, double weight) {
+    n_pairs++;
+    sum_weight += weight;
+    sum_weighted_residual += weight * residual;
+    sum_weighted_residual2 += weight * residual * residual;
+  }
+
+  double Bias() const {
+    return sum_weight > 0.0 ? sum_weighted_residual / sum_weight : 0.0;
+  }
+
+  double RMS() const {
+    if (sum_weight <= 0.0) return 0.0;
+    const double bias = Bias();
+    const double variance = sum_weighted_residual2 / sum_weight - bias * bias;
+    return std::sqrt(std::max(0.0, variance));
+  }
+};
+
+struct DetectorZSelection {
+  std::string key;
+  std::string label;
+  std::map<long long, WeightedResidualSummary> by_z;
+};
+
+int DetectorRegionIndex(double value, const double edges[4]) {
+  for (int index = 0; index < 3; ++index) {
+    const bool include_high = (index == 2);
+    if (value >= edges[index] &&
+        (value < edges[index + 1] ||
+         (include_high && value <= edges[index + 1]))) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+std::string RoundedEdge(double value) {
+  return std::to_string(static_cast<int>(std::lround(value)));
+}
+
+void DrawDetectorPairZPlot(
+    const DetectorZSelection& selection,
+    const std::string& side,
+    double z_low,
+    double z_high,
+    double stitch_z,
+    const std::string& output_dir,
+    std::ofstream& summary_csv
+) {
+  std::vector<double> z_values;
+  std::vector<double> bias_values;
+  std::vector<double> rms_values;
+  std::vector<long long> pair_counts;
+  std::vector<double> truth_sums;
+
+  for (const auto& item : selection.by_z) {
+    const double z = item.first / 1000.0;
+    if (z < z_low || z > z_high || item.second.sum_weight <= 0.0) continue;
+    z_values.push_back(z);
+    bias_values.push_back(item.second.Bias());
+    rms_values.push_back(item.second.RMS());
+    pair_counts.push_back(item.second.n_pairs);
+    truth_sums.push_back(item.second.sum_weight);
+  }
+  if (z_values.empty()) {
+    std::cout << "Skipping detector-pair Z plot " << side << " "
+              << selection.key << ": no G4 pairs" << std::endl;
+    return;
+  }
+
+  std::vector<double> boundaries;
+  boundaries.push_back(z_low);
+  for (size_t index = 0; index + 1 < z_values.size(); ++index) {
+    double boundary = 0.5 * (z_values[index] + z_values[index + 1]);
+    if (z_values[index] <= stitch_z && stitch_z < z_values[index + 1]) {
+      boundary = stitch_z;
+    }
+    boundaries.push_back(boundary);
+  }
+  boundaries.push_back(z_high);
+
+  std::vector<double> x_error_low(z_values.size());
+  std::vector<double> x_error_high(z_values.size());
+  std::vector<double> zero(z_values.size(), 0.0);
+  for (size_t index = 0; index < z_values.size(); ++index) {
+    x_error_low[index] = z_values[index] - boundaries[index];
+    x_error_high[index] = boundaries[index + 1] - z_values[index];
+
+    summary_csv
+      << side << "," << selection.key << ",\"" << selection.label << "\","
+      << z_values[index] << "," << pair_counts[index] << ","
+      << truth_sums[index] << "," << bias_values[index] << ","
+      << rms_values[index] << ","
+      << (IsRadialZ(z_values[index]) ? "radial" : "vertical") << "\n";
+  }
+
+  const std::string stem =
+    "validation_detector_bias_vs_z_" + side + "_" + selection.key;
+  TCanvas* canvas = new TCanvas(("c_" + stem).c_str(), "", 960, 760);
+  canvas->SetGrid();
+  canvas->SetLeftMargin(0.15);
+  canvas->SetRightMargin(0.05);
+  canvas->SetBottomMargin(0.13);
+
+  TGraphAsymmErrors* graph_rms = new TGraphAsymmErrors(
+    z_values.size(), &z_values[0], &rms_values[0],
+    &x_error_low[0], &x_error_high[0], &zero[0], &zero[0]
+  );
+  TGraphAsymmErrors* graph_bias = new TGraphAsymmErrors(
+    z_values.size(), &z_values[0], &bias_values[0],
+    &x_error_low[0], &x_error_high[0], &zero[0], &zero[0]
+  );
+
+  const std::string side_title = side == "lowZ" ? "Low-Z" : "High-Z";
+  graph_rms->SetTitle(
+    (side_title + " detector-pair validation: " + selection.label).c_str()
+  );
+  graph_rms->SetMarkerStyle(kFullSquare);
+  graph_rms->SetMarkerSize(1.4);
+  graph_rms->SetMarkerColor(kBlack);
+  graph_rms->SetLineColor(kBlack);
+  graph_rms->GetXaxis()->SetTitle("source Z [cm]");
+  graph_rms->GetYaxis()->SetTitle("(N_{pred} - N_{Geant4}) / N_{Geant4}");
+  graph_rms->GetXaxis()->SetLimits(z_low, z_high);
+  graph_rms->GetYaxis()->SetRangeUser(-0.5, 0.5);
+  graph_rms->GetXaxis()->SetTitleOffset(1.1);
+  graph_rms->GetYaxis()->SetTitleOffset(1.25);
+  graph_rms->Draw("AP");
+
+  graph_bias->SetMarkerStyle(kFullCircle);
+  graph_bias->SetMarkerSize(1.4);
+  graph_bias->SetMarkerColor(kRed);
+  graph_bias->SetLineColor(kRed);
+  graph_bias->Draw("P SAME");
+
+  TLine* zero_line = new TLine(z_low, 0.0, z_high, 0.0);
+  zero_line->SetLineColor(kGray + 2);
+  zero_line->SetLineStyle(2);
+  zero_line->Draw("SAME");
+
+  TLine* stitch_line = new TLine(stitch_z, -0.5, stitch_z, 0.5);
+  stitch_line->SetLineColor(kMagenta + 1);
+  stitch_line->SetLineStyle(2);
+  stitch_line->SetLineWidth(2);
+  stitch_line->Draw("SAME");
+
+  TLegend* legend = new TLegend(0.63, 0.72, 0.92, 0.90);
+  legend->SetBorderSize(0);
+  legend->SetFillStyle(0);
+  legend->AddEntry(graph_rms, "RMS", "P");
+  legend->AddEntry(graph_bias, "Bias", "P");
+  legend->AddEntry(stitch_line, "stitch boundary", "L");
+  legend->Draw();
+
+  canvas->RedrawAxis();
+  canvas->SaveAs((output_dir + "/" + stem + ".pdf").c_str());
+  canvas->SaveAs((output_dir + "/" + stem + ".png").c_str());
+
+  delete canvas;
+}
+
+bool RunDetectorPairBiasVsZ(
+    const std::string& input_file,
+    const std::string& positions,
+    const std::string& output_dir
+) {
+  DetMap detector_map = LoadDetectorMap(positions, true);
+  if (detector_map.x.empty()) {
+    std::cerr << "ERROR: no selected optical detectors" << std::endl;
+    return false;
+  }
+
+  TFile* input = TFile::Open(input_file.c_str(), "READ");
+  if (!input || input->IsZombie()) {
+    std::cerr << "ERROR: cannot open " << input_file << std::endl;
+    return false;
+  }
+  TTree* tree = dynamic_cast<TTree*>(input->Get("myTree"));
+  if (!tree) {
+    std::cerr << "ERROR: validation tree 'myTree' not found" << std::endl;
+    input->Close();
+    return false;
+  }
+
+  int vuv_hits[kMaxDevices];
+  double source_x, source_y, source_z;
+  int generated_photons, number_devices;
+  tree->SetBranchStatus("*", 0);
+  tree->SetBranchStatus("numberDevices", 1);
+  tree->SetBranchStatus("X", 1);
+  tree->SetBranchStatus("Y", 1);
+  tree->SetBranchStatus("Z", 1);
+  tree->SetBranchStatus("VUV_hits", 1);
+  tree->SetBranchStatus("genPhotons", 1);
+  tree->SetBranchAddress("numberDevices", &number_devices);
+  tree->SetBranchAddress("X", &source_x);
+  tree->SetBranchAddress("Y", &source_y);
+  tree->SetBranchAddress("Z", &source_z);
+  tree->SetBranchAddress("VUV_hits", vuv_hits);
+  tree->SetBranchAddress("genPhotons", &generated_photons);
+
+  const double x_edges[4] = {0.0, 350.0 / 3.0, 700.0 / 3.0, 350.0};
+  const double y_edges[4] = {0.0, 200.0, 400.0, 600.0};
+  std::vector<DetectorZSelection> selections;
+  selections.push_back({"allXY", "all X and |Y|", {}});
+  for (int x_index = 0; x_index < 3; ++x_index) {
+    for (int y_index = 0; y_index < 3; ++y_index) {
+      DetectorZSelection selection;
+      selection.key =
+        "x" + RoundedEdge(x_edges[x_index]) + "_" +
+        RoundedEdge(x_edges[x_index + 1]) + "_absy" +
+        RoundedEdge(y_edges[y_index]) + "_" +
+        RoundedEdge(y_edges[y_index + 1]);
+      selection.label =
+        "X = " + RoundedEdge(x_edges[x_index]) + "-" +
+        RoundedEdge(x_edges[x_index + 1]) + " cm, |Y| = " +
+        RoundedEdge(y_edges[y_index]) + "-" +
+        RoundedEdge(y_edges[y_index + 1]) + " cm";
+      selections.push_back(selection);
+    }
+  }
+
+  long long selected_sources = 0;
+  long long used_pairs = 0;
+  const Long64_t entries = tree->GetEntries();
+  for (Long64_t entry = 0; entry < entries; ++entry) {
+    tree->GetEntry(entry);
+    if (source_x <= 10.0) continue;
+    const bool in_low_window = source_z >= 0.0 && source_z <= 1200.0;
+    const bool in_high_window = source_z >= 4600.0 && source_z <= 5800.0;
+    if (!in_low_window && !in_high_window) continue;
+    selected_sources++;
+
+    const long long z_key = std::llround(source_z * 1000.0);
+    const int x_index = DetectorRegionIndex(source_x, x_edges);
+    const int y_index = DetectorRegionIndex(std::abs(source_y), y_edges);
+    const int regional_selection =
+      (x_index >= 0 && y_index >= 0) ? 1 + 3 * x_index + y_index : -1;
+
+    TVector3 scint_point(source_x, source_y, source_z);
+    for (size_t detector = 0; detector < detector_map.x.size(); ++detector) {
+      const int detector_id = static_cast<int>(detector_map.id[detector]);
+      if (detector_id < 0 || detector_id >= number_devices) continue;
+      const double truth = vuv_hits[detector_id];
+      if (truth <= 0.0) continue;
+
+      TVector3 detector_point(
+        detector_map.x[detector], detector_map.y[detector], detector_map.z[detector]
+      );
+      const double distance = (scint_point - detector_point).Mag();
+      if (distance < 15.0 || distance > 2000.0) continue;
+      const double cosine = std::abs(scint_point[0] - detector_point[0]) / distance;
+      if (cosine <= 0.0) continue;
+      const double theta = std::acos(cosine) * 180.0 / pi;
+      int angle_bin = static_cast<int>(theta / delta_angulo);
+      angle_bin = std::max(0, std::min(N - 1, angle_bin));
+
+      const double prediction = VUVHitsPredicted(
+        generated_photons, scint_point, detector_point, OpDetType,
+        cosine, theta, distance, angle_bin
+      );
+      const double residual = (prediction - truth) / truth;
+      if (!std::isfinite(residual)) continue;
+
+      selections[0].by_z[z_key].Fill(residual, truth);
+      if (regional_selection >= 1) {
+        selections[regional_selection].by_z[z_key].Fill(residual, truth);
+      }
+      used_pairs++;
+    }
+
+    if (selected_sources % 500 == 0) {
+      std::cout << "Processed " << selected_sources
+                << " G4 sources in the stitching windows" << std::endl;
+    }
+  }
+  input->Close();
+
+  gSystem->Exec(("mkdir -p " + output_dir).c_str());
+  std::ofstream summary_csv(
+    (output_dir + "/validation_detector_bias_rms_vs_z.csv").c_str()
+  );
+  summary_csv
+    << "side,selection,selection_label,source_z_cm,n_pairs,sum_truth,bias,rms,"
+    << "prediction_region\n";
+
+  for (const DetectorZSelection& selection : selections) {
+    DrawDetectorPairZPlot(
+      selection, "lowZ", 0.0, 1200.0, 600.0, output_dir, summary_csv
+    );
+    DrawDetectorPairZPlot(
+      selection, "highZ", 4600.0, 5800.0, 5200.0, output_dir, summary_csv
+    );
+  }
+  summary_csv.close();
+
+  std::cout << "Detector-pair validation complete" << std::endl;
+  std::cout << "Selected optical detectors: " << detector_map.x.size() << std::endl;
+  std::cout << "G4 sources used: " << selected_sources << std::endl;
+  std::cout << "G4 source-detector pairs used: " << used_pairs << std::endl;
+  std::cout << "Outputs: " << output_dir << std::endl;
+  return true;
 }
 
 // ============================================================
@@ -1718,6 +2103,21 @@ void MakePostCorrectionRatioVsZPlots(
 // Main
 // ============================================================
 int main(int argc, char* argv[]) {
+  if (argc >= 2 && std::string(argv[1]) == "--detector-z-validation") {
+    if (argc != 5) {
+      std::cerr << "Usage: " << argv[0]
+                << " --detector-z-validation <input.root> <parameters.txt>"
+                << " <output-directory>" << std::endl;
+      return 1;
+    }
+    gStyle->SetOptStat(0);
+    gStyle->SetOptTitle(1);
+    if (!LoadHybridParameters(argv[3])) return 2;
+    return RunDetectorPairBiasVsZ(
+      argv[2], "./protodune_optical_mapping.txt", argv[4]
+    ) ? 0 : 3;
+  }
+
   if (argc < 2 || argc > 3) {
     std::cerr << "Usage: " << argv[0]
               << " <input.root> [output-directory]" << std::endl;
