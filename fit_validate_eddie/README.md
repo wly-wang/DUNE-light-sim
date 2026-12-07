@@ -66,6 +66,19 @@ regions using three equal X intervals over 0-350 cm and three equal |Y|
 intervals over 0-600 cm. It writes one low-Z and one high-Z hybrid photon plot
 for every region under `plots_hybrid/stitch_scan_full_grid/xy_regions/`.
 
+On Eddie, submit this relatively long full-grid calculation as a batch job so
+it survives SSH disconnects:
+
+```bash
+qsub run_hybrid_stitch_scan_eddie.sh \
+  /path/to/GH_parameters_hybrid_2set_600cm.txt \
+  /path/to/source_population_debug.csv \
+  /path/to/stitch_scan_full_grid
+```
+
+The job writes `hybrid_stitch_scan.log`, creates `SCAN_SUCCESS` when complete,
+and also generates the 3x3 regional mismatch CSV and Markdown tables.
+
 ## Hybrid validation bias and RMS versus Z
 
 After running `bin/FastOpticalFitValidate`, use its source-level validation CSV
