@@ -47,8 +47,8 @@ echo "Detailed log: ${scan_log}"
 "$apptainer" exec --cleanenv \
   -B "/cvmfs,${user_home},/opt,/run/user,/etc/hostname,/etc/hosts,/etc/krb5.conf" \
   "$container_image" /bin/bash -lc '
-    set -euo pipefail
     source "$1"
+    set -euo pipefail
     cd "$2"
     python3 scripts/hybrid_stitch_scan.py \
       --parameters "$3" \
