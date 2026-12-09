@@ -119,6 +119,21 @@ truth and groups their truth-weighted residuals by the actual source Z planes.
 It writes low-Z and high-Z Bias/RMS plots for all X/Y and the nine 3x3 X/|Y|
 regions, plus `validation_detector_bias_rms_vs_z.csv`.
 
+On Eddie, produce both the source-summed and detector-pair validation plots in
+one batch job with:
+
+```bash
+qsub run_hybrid_validation_eddie.sh \
+  /path/to/combined_dense_radial_600cm.root \
+  /path/to/GH_parameters_hybrid_2set_600cm.txt \
+  /path/to/source_population_debug.csv \
+  /path/to/validation_vs_z
+```
+
+The two definitions are written separately under `source_bias_vs_z/` and
+`detector_bias_vs_z/`. The job creates `VALIDATION_SUCCESS` only after both
+complete.
+
 To turn an existing regional stitching scan into 3x3 summary tables at the
 two stitch boundaries, run:
 
